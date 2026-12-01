@@ -117,7 +117,10 @@ main{padding:0}
 .gr thead{display:table-header-group}
 .gr tr{break-inside:avoid;page-break-inside:avoid}
 }
-</style><style id="ps"></style></head><body><div id="app"></div>
+#splash{position:fixed;inset:0;z-index:99999;background:#c4ecf4 url(splash.jpg) center/cover no-repeat;transition:opacity .5s ease;cursor:pointer}
+#splash.off{opacity:0;pointer-events:none}
+@media (min-aspect-ratio:1/1){#splash{background-size:contain}}
+</style><style id="ps"></style></head><body><div id="splash"></div><script>(function(){var s=document.getElementById("splash"),d=function(){if(!s)return;s.classList.add("off");setTimeout(function(){s&&s.remove();s=null},550)};s.addEventListener("click",d);setTimeout(d,2200)})()</script><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ===== CONFIGURAZIONE (vedi GUIDA.md) =====
@@ -133,7 +136,7 @@ const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","ag
 const pad=n=>String(n).padStart(2,"0"),iso=(y,m,d)=>y+"-"+pad(m+1)+"-"+pad(d),fd=k=>k.split("-").reverse().join("/");
 const T=new Date(),today=iso(T.getFullYear(),T.getMonth(),T.getDate());
 let coord="";try{coord=localStorage.getItem("coord")||""}catch(e){}
-let rq=null,sb=null,user=null,profs=[],reqs=[],tab="cal",sel=null,prof=false,mode="login",gt=null,pt="all";
+let pendMsg="",rq=null,sb=null,user=null,profs=[],reqs=[],tab="cal",sel=null,prof=false,mode="login",gt=null,pt="all";
 let year=T.getFullYear()+((T.getDate()>=17&&T.getMonth()===11)?1:0),gm=T.getDate()>=17?(T.getMonth()+1)%12:T.getMonth();
 const ADM="rianimatione@gmail.com";let fmat="";
 const fhref=()=>"mailto:"+ADM+"?subject="+encodeURIComponent("Richiesta reset password - matricola "+fmat)+"&body="+encodeURIComponent("Buongiorno, richiedo il reset della password per la matricola "+fmat+".\nGrazie.");
@@ -161,7 +164,9 @@ const forDate=(d,t)=>reqs.filter(r=>r.date===d&&r.team===(t||user.team));
 const vis=()=>user&&(user.adm||user.coord)?TEAMS:[user.team]; // privacy: un utente vede solo la propria squadra, amministratore e coordinatore tutte
 const STATO={in_attesa:"In attesa",approvata:"Approvata",rifiutata:"Rifiutata"};
 const forCat=(d,t,o)=>forDate(d,t).filter(r=>!isCb(r)&&!!r.oss===!!o); // il cambio turno NON conta nel limite ferie
-const emps=t=>profs.filter(p=>p.team===t&&!p.is_coord).map(p=>({uid:p.id,oss:!!p.oss,name:p.name,mat:p.matricola})).sort((a,b)=>a.name.localeCompare(b.name));
+const okp=p=>p.approvato!==false||p.is_admin||p.is_coord; // registrazione confermata dall'amministratore
+const pendU=()=>profs.filter(p=>!okp(p));
+const emps=t=>profs.filter(p=>p.team===t&&!p.is_coord&&okp(p)).map(p=>({uid:p.id,oss:!!p.oss,name:p.name,mat:p.matricola})).sort((a,b)=>a.name.localeCompare(b.name));
 // ===== Cambio turno: lettera C, dettagli (con chi e che turno farai) salvati nella colonna "cambio" =====
 const isCb=r=>!!r.cambio||r.reason==="Cambio turno";
 const ab=r=>isCb(r)?"C":String(r.reason||"").slice(0,3);
@@ -176,7 +181,7 @@ return same?`Cambio turno con ${c.con_nome} (squadra ${c.con_team}): il ${fd(r.d
 :`Cambio turno con ${c.con_nome} (squadra ${c.con_team}): il ${fd(r.date)} lui farà il tuo turno ${sm}; il ${fd(c.data)} tu farai il suo turno ${sx}`};
 // Segni "C" per i due colleghi coinvolti, su entrambe le date del cambio (non per i cambi rifiutati)
 function cbMap(){const cm={};reqs.forEach(q=>{const c=q.cambio;if(!c||q.stato==="rifiutata")return;[[q.uid,q.date],[q.uid,c.data],[c.con_uid,q.date],[c.con_uid,c.data]].concat(c.data2?[[q.uid,c.data2],[c.con_uid,c.data2]]:[]).forEach(([u,d])=>{const kk=u+"|"+d;if(!cm[kk])cm[kk]=q})});return cm}
-const cbOpts=()=>profs.filter(p=>!p.is_coord&&p.id!==user.uid&&!!p.oss===!!user.oss).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}">${esc(p.name)} · squadra ${p.team}</option>`).join("");
+const cbOpts=()=>profs.filter(p=>!p.is_coord&&okp(p)&&p.id!==user.uid&&!!p.oss===!!user.oss).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}">${esc(p.name)} · squadra ${p.team}</option>`).join("");
 function cbCalc(){const b=$("#cb"),k=b&&b.dataset.k,u=$("#cc")&&$("#cc").value,d=$("#cd")&&$("#cd").value,o=$("#ct");if(!o||!k)return null;
 const m0=today.slice(0,8)+"01",p=profs.find(x=>x.id===u);
 if(!p||!/^\d{4}-\d{2}-\d{2}$/.test(d||"")){o.textContent="Scegli il collega e la data di restituzione: vedrai il turno che farai.";return null}
@@ -211,7 +216,7 @@ ${reg?`<input class="f1" id="an" placeholder="Cognome e Nome" autocomplete="name
 ${reg?`<select class="f1" id="at">${TEAMS.map(t=>`<option value="${t}">Squadra ${t}</option>`).join("")}</select>
 <label class="ck"><input type="checkbox" id="ao"> OSS</label>`:""}
 <input class="f1" id="ap" type="password" placeholder="Password" autocomplete="${reg?"new-password":"current-password"}">
-<p class="err" id="err"></p><button class="pb" data-a="auth">${reg?"Registrati":"Accedi"}</button>
+<p class="err" id="err">${esc(pendMsg)}</p><button class="pb" data-a="auth">${reg?"Registrati":"Accedi"}</button>
 <button class="lk" data-a="mode">${reg?"Hai già un account? Accedi":"Primo accesso? Registrati"}</button>
 ${reg?"":`<button class="lk" data-a="forgot">Password dimenticata?</button>`}</div>`;return}
 if(user.must){$("#app").innerHTML=`<div class="auth"><h1>Scegli una nuova password</h1><p class="mu">Stai usando una password generica: sostituiscila con una tua per continuare.</p>
@@ -221,7 +226,7 @@ if(user.must){$("#app").innerHTML=`<div class="auth"><h1>Scegli una nuova passwo
 if(user.needEmail){$("#app").innerHTML=`<div class="auth"><h1>La tua email</h1><p class="mu">Inserisci un indirizzo email per continuare. Lo useremo solo per avvisarti se una tua richiesta di ferie viene rifiutata dal coordinatore.</p>
 <input class="f1" id="em" type="email" placeholder="La tua email" autocomplete="email">
 <p class="err" id="err"></p><button class="pb" data-a="saveemail">Salva e continua</button><button class="lk" data-a="out">Esci</button></div>`;return}
-$("#app").innerHTML=`<header><div class="row"><h1>Ferie reparto</h1><span><button class="ib" data-a="prof">${esc(user.name.split(" ")[0])} · ${user.coord?"coordinatore":user.team}</button> <button class="ib" data-a="out">Esci</button></span></div>
+$("#app").innerHTML=`<header><div class="row"><h1>Ferie reparto</h1><span><button class="ib" data-a="prof">${esc(user.name.split(" ")[0])} · ${user.coord?"coordinatore":user.team}${user.adm&&pendU().length?` <b style="color:#dc2626">●${pendU().length}</b>`:""}</button> <button class="ib" data-a="out">Esci</button></span></div>
 ${user.coord?"":`<div class="tabs"><button data-a="tab" data-v="cal" class="${tab==="cal"?"on":""}">Calendario</button><button data-a="tab" data-v="tbl" class="${tab==="tbl"?"on":""}">Griglia turno</button></div>`}</header>
 <main>${tab==="cal"&&!user.coord?cal():tbl()}</main>${sel?sheet(sel):""}${prof?profile():""}${rq&&user.coord?rqSheet(rq):""}`}
 function cal(){
@@ -305,6 +310,7 @@ function profile(){return `<div class="ov" data-a="close"><div class="sh" data-a
 <p class="mu">Matricola ${esc(user.mat)}</p>${user.coord?"":`<label class="mu">Squadra</label><select class="f1" id="pt">${TEAMS.map(t=>`<option ${t===user.team?"selected":""}>${t}</option>`).join("")}</select>
 <label class="ck"><input type="checkbox" id="po" ${user.oss?"checked":""}> OSS</label>
 <label class="mu">Email (solo per avvisi sulle richieste rifiutate)</label><input class="f1" id="pe" type="email" value="${esc(user.email||"")}">`}
+${user.adm?`<hr><h2>Registrazioni da confermare</h2>${pendU().length?pendU().map(p=>`<div class="li"><span>${esc(p.name)} · matr. ${esc(p.matricola)} · squadra ${esc(p.team)}${p.oss?" · OSS":""}</span><span><button class="ib" data-a="apu" data-v="${p.id}">Conferma</button> <button class="ib" data-a="rfu" data-v="${p.id}">Rifiuta</button></span></div>`).join(""):`<p class="mu">Nessuna registrazione in attesa.</p>`}`:""}
 ${user.adm?`<hr><h2>Amministratore: reset password</h2><p class="mu">Imposta una password generica: l’utente dovrà cambiarla al primo accesso.</p>
 <input class="f1" id="rm" placeholder="Matricola dell’utente"><input class="f1" id="rp" value="${genpw()}"><button class="pb" data-a="reset">Reimposta password</button><div id="rr"></div><hr>`:""}
 ${user.coord?"":`<button class="lk" data-a="pushon">${user.push?"✓ Notifiche attive su questo dispositivo":"Attiva le notifiche su questo dispositivo"}</button><button class="pb" data-a="save">Salva</button>`}<button class="lk" data-a="out">Esci</button></div></div>`}
@@ -345,9 +351,10 @@ const EMRE=/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 async function start(){const{data:{session}}=await sb.auth.getSession();if(!session){user=null;render();return}
 const{data}=await sb.from("profiles").select("*").eq("id",session.user.id).single();
 if(!data){user=null;render();return}
-user={uid:data.id,name:data.name,team:data.team,mat:data.matricola,adm:!!data.is_admin,coord:!!data.is_coord,oss:!!data.oss,must:!!data.must_change};if(user.coord)tab="tbl";await chkEmail();user.push=await pushState();await load();liveOn();
+if(data.approvato===false&&!data.is_admin&&!data.is_coord){pendMsg=mode==="reg"?"Registrazione inviata: potrai accedere dopo la conferma dell’amministratore.":"Il tuo accesso non è ancora stato confermato dall’amministratore.";mode="login";await sb.auth.signOut();user=null;render();return}
+pendMsg="";user={uid:data.id,name:data.name,team:data.team,mat:data.matricola,adm:!!data.is_admin,coord:!!data.is_coord,oss:!!data.oss,must:!!data.must_change};if(user.coord)tab="tbl";await chkEmail();user.push=await pushState();await load();liveOn();
 if(year===T.getFullYear()){const e=document.getElementById("m"+T.getMonth());if(e&&tab==="cal")e.scrollIntoView()}}
-async function auth(){const mat=$("#ae").value.trim().toLowerCase(),p=$("#ap").value,er=$("#err");let r;
+async function auth(){pendMsg="";const mat=$("#ae").value.trim().toLowerCase(),p=$("#ap").value,er=$("#err");let r;
 if(!mat||!p){er.textContent="Compila tutti i campi.";return}
 if(mode==="reg"){const n=$("#an").value.trim();
 if(!n||!/^[a-z0-9]{3,}$/.test(mat)){er.textContent="Inserisci nome e matricola (almeno 3 caratteri, senza spazi).";return}
@@ -473,6 +480,10 @@ if(p1!==p2){er.textContent="Le due password non coincidono.";return}
 const{error}=await sb.auth.updateUser({password:p1});
 if(error){er.textContent=/same|different/i.test(error.message)?"Scegli una password diversa da quella generica.":"Errore: riprova.";return}
 await sb.from("profiles").update({must_change:false}).eq("id",user.uid);user.must=false;toast("Password aggiornata");await load()}
+else if(a==="apu"||a==="rfu"){if(!user.adm)return;if(a==="rfu"&&!confirm("Rifiutare e cancellare questa registrazione?"))return;
+const{error}=await sb.rpc("admin_approva_utente",{p_user:v,p_ok:a==="apu"});
+if(error){toast(/NON_ADMIN/.test(error.message)?"Non autorizzato":"Errore: riprova");return}
+toast(a==="apu"?"Registrazione confermata":"Registrazione rifiutata");await load()}
 else if(a==="reset"){const mt=$("#rm").value.trim().toLowerCase(),pw=$("#rp").value;
 if(!mt||pw.length<6){toast("Inserisci matricola e password (min. 6 caratteri)");return}
 const{error}=await sb.rpc("admin_reset_password",{mat:mt,pwd:pw});
